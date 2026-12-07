@@ -199,5 +199,39 @@ window.FLASHCARDS = [
     answer: "不是！SharedFlowImpl 用环形数组 Object[] buffer；而 StateFlowImpl 没有数组，只有唯一原子字段 _state + 奇偶版本号 sequence！更新时直接覆盖最新值不排队，并发写入自然跳帧合并，所以永远不会挂起且更快！",
     tip: "口诀：SharedFlow = 环形数组(锁内写、锁外唤醒)；StateFlow = 单原子槽位 + 奇偶版本号自旋；Channel = 32格分段链表！",
     code: ""
+  },
+
+  // ==================== 五、Handler 底层机制（4张） ====================
+  {
+    id: "hd-1",
+    category: "Handler",
+    question: "MessageQueue 底层是什么数据结构？1 个线程最多有几个 Looper 和 Handler？",
+    answer: "MessageQueue 名字叫队列，底层其实是按执行时间戳 when 从小到大排序的【单链表】（方便按时间插入中间节点）。\n数量关系：1 个线程靠 ThreadLocal 最多绑定 1 个 Looper → 1 个 MessageQueue → 可以有无数个 Handler（每条 Message 靠 msg.target 记录归属）。",
+    tip: "口诀：单链表按 when 排序（不是栈！）；1 线程 = 1 Looper = 1 Queue = N Handler！",
+    code: ""
+  },
+  {
+    id: "hd-2",
+    category: "Handler",
+    question: "主线程 Looper.loop() 是死循环，为什么不会烧死 CPU，也不会导致 ANR？",
+    answer: "1. 不烧 CPU：队列空或下条消息未到点时，MessageQueue.next() 调用底层 Linux epoll（nativePollOnce）释放 CPU 进入深度休眠（0%占用）；新消息到来调 nativeWake() 瞬间唤醒。\n2. 不 ANR：点击、绘制、生命周期全靠这个死循环派发；真正 ANR 是某条消息耗时太久堵死队列（触摸超 5 秒无响应）导致的！",
+    tip: "口诀：epoll 休眠省 CPU，死循环是引擎，堵车超 5 秒才是 ANR！",
+    code: ""
+  },
+  {
+    id: "hd-3",
+    category: "Handler",
+    question: "什么是同步屏障（SyncBarrier）？IdleHandler 返回 true 和 false 有啥区别？",
+    answer: "1. 同步屏障就是一条 msg.target == null 的特殊消息：Looper 遇到它会跳过所有普通同步消息，像 VIP 通道一样优先放行 isAsynchronous == true 的异步消息（保障 VSync 16.6ms 屏幕绘制不掉帧）。\n2. IdleHandler 在主线程即将休眠前执行：返回 false 只执行 1 次就移除（适合冷启动延迟初始化 SDK）；返回 true 则每次空闲都继续执行。",
+    tip: "口诀：target==null 挡普通放异步；IdleHandler 返回值 = 是否保留(keep)，只干 1 次必须返回 false！",
+    code: "Looper.myQueue().addIdleHandler { initSdk(); false }"
+  },
+  {
+    id: "hd-4",
+    category: "Handler",
+    question: "Handler 为什么会引起 Activity 内存泄漏？为什么推荐 Message.obtain()？",
+    answer: "1. 泄漏链：主线程 Looper(GC Root) → MessageQueue → 未执行的延时 Message → msg.target(非静态 Handler) → 隐式持有外部 Activity！解法：静态类 + WeakReference + onDestroy 调 removeCallbacksAndMessages(null)（或直接用协程 lifecycleScope + delay）。\n2. Message.obtain() 底层是最多 50 个对象的享元复用池，避免高频 new Message 引发 GC 掉帧。",
+    tip: "口诀：Kotlin 优先用 lifecycleScope + delay；非用 Handler 必在 onDestroy 清消息！",
+    code: "handler.removeCallbacksAndMessages(null)"
   }
 ];
