@@ -233,5 +233,23 @@ window.FLASHCARDS = [
     answer: "1. 泄漏链：主线程 Looper(GC Root) → MessageQueue → 未执行的延时 Message → msg.target(非静态 Handler) → 隐式持有外部 Activity！解法：静态类 + WeakReference + onDestroy 调 removeCallbacksAndMessages(null)（或直接用协程 lifecycleScope + delay）。\n2. Message.obtain() 底层是最多 50 个对象的享元复用池，避免高频 new Message 引发 GC 掉帧。",
     tip: "口诀：Kotlin 优先用 lifecycleScope + delay；非用 Handler 必在 onDestroy 清消息！",
     code: "handler.removeCallbacksAndMessages(null)"
+  },
+
+  // ==================== 六、错题记录（2张） ====================
+  {
+    id: "err-1",
+    category: "错题记录",
+    question: "Compose 套 AndroidView + 老式 MarqueeTextView(Handler + invalidate) 为什么滚动一卡一卡？怎么根治？",
+    answer: "卡顿三连：① Handler 延时与屏幕 16.67ms VSync 节拍错位（跳帧/停顿）；② 每次移动调 scrollTo+invalidate 逼主线程 CPU 重画文字；③ Compose 套 AndroidView 增加跨树同步开销。\n根治：用 withFrameNanos 对齐硬件 VSync 按真实纳秒时间差算位移 + graphicsLayer { translationX } 让文字只画 1 次，交由 GPU 平移贴图（0 重组 0 重绘）！",
+    tip: "口诀：VSync 踩准节拍(withFrameNanos)，位移只读在绘制层(graphicsLayer)，0 重组纯 GPU 挪贴图！",
+    code: "Modifier.graphicsLayer { translationX = offsetX } // 仅在绘制层读 State，跳过重组与测量"
+  },
+  {
+    id: "err-2",
+    category: "错题记录",
+    question: "为什么 Compose 的 Modifier.basicMarquee() 有时文字不滚动？既然 Handler+invalidate 做动画会卡，Android 为什么还保留它？",
+    answer: "1. basicMarquee 不滚：源码硬性判断【文字宽度 > 容器宽度】才触发，短公告放得下就静止；需无论长短全屏常滚时，用 wrapContentWidth(unbounded = true) + graphicsLayer 手写平移。\n2. 为何保留旧 API：① 不是 API 有问题而是用错了场景（Handler 做延时任务、invalidate 做内容真变了重绘、AndroidView 包地图/视频）；② 十多年向下兼容，旗舰机算力过剩掩盖了低效代码，一上工控板弱 CPU 就会原形毕露！",
+    tip: "口诀：basicMarquee 超宽才滚；画面内容变了才 invalidate，位置平移一律走 GPU 图层变换！",
+    code: "Modifier.wrapContentWidth(Alignment.Start, unbounded = true).graphicsLayer { translationX = offsetX }"
   }
 ];
